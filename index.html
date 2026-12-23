@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>たてカット｜横動画を縦のショート動画に</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="たてカット｜横動画を縦のショート動画に">
+<meta property="og:description" content="横長の動画を入れると、主役を自動で追いかけて縦長(1080×1920)に切り取ります。無料・登録なし。動画はどこにも送信しません。">
+<meta property="og:url" content="https://chi-ai-art.github.io/tate-cut/">
+<meta name="twitter:card" content="summary">
+<meta name="description" content="横長の動画を入れると、カットごとに見せたいところを切り取って縦長のショート動画にするツール。動画はどこにも送信しません。">
+<style>
+  :root {
+    --bg: #f4f6f3; --card: #fff; --ink: #23302a; --sub: #5f6d65; --line: #d9e0da;
+    --accent: #2f7d5b; --accent-ink: #fff; --soft: #e6f2ea; --warn: #9a5b00; --warn-bg: #fff3dc; --bad: #b3372b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171c19; --card: #212824; --ink: #edf2ee; --sub: #a7b4ac; --line: #37413b;
+      --accent: #6fc79d; --accent-ink: #10201a; --soft: #26382f; --warn: #f0c069; --warn-bg: #382d17; --bad: #f08a7e;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; line-height: 1.6; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  .lead { color: var(--sub); margin: 2px 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 40px 16px; text-align: center; cursor: pointer; }
+  .drop:hover, .drop.over, .drop:focus-within { background: var(--soft); border-color: var(--accent); }
+  .drop strong { display: block; font-size: 1.1rem; }
+  .drop small { color: var(--sub); }
+  .drop.compact { padding: 10px 16px; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  button, .btn, select { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; min-height: 42px; }
+  button, .btn { cursor: pointer; font-weight: bold; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); }
+  .main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
+  .one { margin-bottom: 16px; }
+  .one strong { min-width: 10em; text-align: center; }
+  .editor canvas { display: block; width: 100%; border-radius: 8px; background: #000; }
+  #wide { cursor: ew-resize; touch-action: pan-y; }
+  .cap { color: var(--sub); font-size: .85rem; margin: 0 0 6px; }
+  .tools { display: grid; gap: 12px; margin-top: 14px; }
+  .tools > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tools .name { width: 5.5em; font-weight: bold; font-size: .9rem; }
+  input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  .strip { display: flex; gap: 10px; overflow-x: auto; padding: 6px 4px 10px; margin-top: 10px; }
+  .cut { flex: none; width: 104px; }
+  .cut > button { display: block; width: 100%; padding: 4px; }
+  .cut canvas { display: block; width: 100%; border-radius: 6px; background: #000; }
+  .cut[data-now="true"] > button { border: 3px solid var(--accent); padding: 2px; }
+  .cut[data-use="false"] canvas { opacity: .25; }
+  .cut label { display: flex; gap: 6px; align-items: center; justify-content: center; font-size: .85rem; padding: 6px 0; cursor: pointer; }
+  .cut input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .cut span { display: block; font-size: .8rem; font-weight: normal; text-align: center; }
+  .cut .flag { color: var(--warn); font-weight: bold; }
+  .note { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 12px; font-size: .9rem; }
+  progress { width: 100%; height: 12px; accent-color: var(--accent); }
+  .error { color: var(--bad); font-weight: bold; white-space: pre-wrap; }
+  .out { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+  .out video { width: 100%; border-radius: 10px; background: #000; }
+  .total { margin-left: auto; font-weight: bold; }
+  ul, ol { margin: 6px 0 0; padding-left: 1.2em; }
+  footer { color: var(--sub); font-size: .85rem; }
+  footer a { color: inherit; }
+  @media (max-width: 760px) {
+    .editor, .out { grid-template-columns: 1fr; }
+    #tall, .out video { max-width: 240px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>たてカット</h1>
+  <p class="lead">横長の動画を入れると、主役を自動で追いかけて、縦長のショート動画に切り取ります。無料・登録なし。動画はどこにも送信しません。</p>
+  <div class="card note" id="mobile" hidden><strong>パソコン専用のツールです。</strong>パソコンのChromeかEdgeで開いてください。</div>
+
+  <div class="card">
+    <label class="drop" id="drop">
+      <strong id="dropTitle">横長の動画をここにドロップ</strong>
+      <small>クリックして選ぶこともできます(mp4・mov・webm)</small>
+      <input type="file" id="file" accept="video/*">
+    </label>
+  </div>
+
+  <div class="card" id="howto">
+    <h2>使い方</h2>
+    <ol>
+      <li>横長の動画を入れる(1分くらいまでの短い動画向け)</li>
+      <li>自動で決まった枠を見て、気になるところだけドラッグで直す</li>
+      <li>「縦動画を書き出す」を押して、できた動画を保存する</li>
+    </ol>
+  </div>
+
+  <div class="card" id="busy" hidden>
+    <div id="busyText" role="status"></div>
+    <progress id="bar" max="1"></progress>
+  </div>
+  <div class="card error" id="error" role="alert" hidden></div>
+
+  <div id="work" hidden>
+    <div class="card">
+      <div class="row one">
+        <button id="prev">◀ 前のカット</button>
+        <strong id="nowName"></strong>
+        <button id="next">次のカット ▶</button>
+        <button class="main" id="solo">このカットだけ再生</button>
+      </div>
+      <div class="editor">
+        <div>
+          <p class="cap">もとの動画。明るい枠の中が縦動画になります。ドラッグで動かせます</p>
+          <canvas id="wide"></canvas>
+          <div class="tools">
+            <div>
+              <button id="play">全部を再生</button>
+              <input type="range" id="seek" min="0" max="1" step="0.001" value="0" aria-label="再生する場所">
+              <span id="clock"></span>
+            </div>
+            <div>
+              <span class="name">見せ方</span>
+              <button data-view="fill">アップ</button>
+              <button data-view="mid">少し引く</button>
+              <button data-view="fit">全体</button>
+            </div>
+            <div id="posRow">
+              <span class="name">枠の位置</span>
+              <input type="range" id="pos" min="0" max="1" step="0.005" aria-label="枠の横位置">
+            </div>
+            <div id="panRow">
+              <span class="name">枠の動き</span>
+              <button id="track">主役を追う</button>
+              <button id="still">固定</button>
+              <button id="pan">横に動かす</button>
+              <span class="row" id="ends">
+                <button data-end="0">はじめの位置</button>
+                <button data-end="1">おわりの位置</button>
+              </span>
+            </div>
+            <div>
+              <span class="name">カット</span>
+              <button id="split">ここで分ける</button>
+              <button id="join">前のカットとつなげる</button>
+              <button id="auto">おまかせに戻す</button>
+            </div>
+            <div class="note" id="aiNote" hidden>主役を見つけるAIを読み込めなかったので、色と動きだけで枠を決めました。通信を確認して、動画を入れ直してください。</div>
+            <div class="note" id="wideNote" hidden>見せたいものが横に広がっているカットかもしれません。右の仕上がりで切れていたら「少し引く」か「全体」にしてください。</div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">縦の仕上がり</p>
+          <canvas id="tall" width="540" height="960"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <h2>カット一覧</h2>
+        <label class="row">長さ
+          <select id="length">
+            <option value="0">全部使う</option>
+            <option value="45">約45秒に選ぶ</option>
+            <option value="30">約30秒に選ぶ</option>
+            <option value="15">約15秒に選ぶ</option>
+          </select>
+        </label>
+        <span class="total" id="total"></span>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div class="note" id="lengthNote" hidden></div>
+    </div>
+
+    <div class="card row">
+      <button class="main" id="export">縦動画を書き出す</button>
+      <span class="cap" id="sizeNote" style="margin:0"></span>
+    </div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <div class="out">
+      <video id="outVideo" controls playsinline></video>
+      <div>
+        <h2>できました</h2>
+        <p id="outInfo"></p>
+        <a class="btn main" id="save">縦動画を保存</a>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <ul>
+      <li>パソコンのChrome・Edgeで使ってください。初回だけ、動画処理とAIの部品(数十MB)を読み込みます。</li>
+      <li>枠の位置は、AIで見つけた顔・人・動物・人形と、絵の細かさ・色・動きから決めています。主役を外すこともあるので、書き出す前に仕上がりを見てください。</li>
+      <li>自分で作った動画など、使う権利のある動画に使ってください。</li>
+      <li>動画処理: <a href="https://ffmpegwasm.netlify.app/" target="_blank" rel="noopener">ffmpeg.wasm</a> / 主役さがし: <a href="https://ai.google.dev/edge/mediapipe/solutions/guide" target="_blank" rel="noopener">MediaPipe</a></li>
+    </ul>
+  </footer>
+</main>
+<video id="src" muted playsinline preload="auto" hidden></video>
+
+<script type="module">
+import { openMovie, exportMovie } from "./media.js";
+import { analyze, makeCut, makePath, pickCuts, FILL, MID } from "./analyze.js?v=3";
+
+const $ = (id) => document.getElementById(id);
+$("mobile").hidden = !(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const OUT = { w: 1080, h: 1920 };
+const src = $("src"), wide = $("wide"), tall = $("tall");
+let file = null, movie = null, info = null, cuts = [], now = 0, end = 0, busy = false, srcUrl = null, outUrl = null;
+
+// solo: 今のカットだけをくり返し再生しているか
+let solo = false, raf = 0;
+function stop() { solo = false; src.pause(); labels(); }
+function labels() {
+  $("play").textContent = !src.paused && !solo ? "止める" : "全部を再生";
+  $("solo").textContent = !src.paused && solo ? "止める" : "このカットだけ再生";
+}
+function playCut() { solo = true; goto(cuts[now].a); src.play().catch(() => {}); labels(); }
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sec = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+const timeAt = (i) => (i < movie.times.length ? movie.times[i] : movie.duration);
+const frameAt = (t) => {
+  let lo = 0, hi = movie.times.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (movie.times[m] <= t + 1e-4) lo = m; else hi = m - 1; }
+  return lo;
+};
+const lengthOf = (c) => timeAt(c.b) - timeAt(c.a);
+
+// ---- 縦の画を描く(プレビューと書き出しで同じものを使う) ----
+const tiny = new OffscreenCanvas(27, 48), tctx = tiny.getContext("2d");
+const soft = new OffscreenCanvas(108, 192), bctx = soft.getContext("2d");
+function widthOf(cut) {
+  const f = FILL(movie);
+  return cut.view === "fit" ? 1 : cut.view === "mid" ? Math.min(1, f * MID) : f;
+}
+function centerOf(cut, p) {
+  const half = widthOf(cut) / 2, ease = (v) => v * v * (3 - 2 * v);
+  let x = cut.x0;
+  if (cut.path) {
+    const f = p * (cut.b - cut.a - 1), k = cut.path.findIndex((q) => q[0] > f);
+    if (k < 0) x = cut.path[cut.path.length - 1][1];
+    else { const [f0, a] = cut.path[k - 1], [f1, b] = cut.path[k]; x = a + (b - a) * ease((f - f0) / (f1 - f0)); }
+  } else if (cut.pan) x = cut.x0 + (cut.x1 - cut.x0) * ease(p);
+  return clamp(x, half, 1 - half);
+}
+function drawTall(ctx, img, cut, p) {
+  const { width: SW, height: SH } = movie, { width: DW, height: DH } = ctx.canvas;
+  const w = widthOf(cut), x = centerOf(cut, p);
+  const dh = SH * DW / (w * SW);
+  if (dh < DH - 2) {
+    // 上下のすきまは、同じ画をぼかして埋める
+    const f = FILL(movie), bx = clamp(x, f / 2, 1 - f / 2);
+    tctx.imageSmoothingQuality = bctx.imageSmoothingQuality = "high";
+    tctx.drawImage(img, (bx - f / 2) * SW, 0, f * SW, SH, 0, 0, 27, 48);
+    bctx.drawImage(tiny, 0, 0, 108, 192);
+    ctx.drawImage(soft, 0, 0, DW, DH);
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.fillRect(0, 0, DW, DH);
+    ctx.drawImage(img, (x - w / 2) * SW, 0, w * SW, SH, 0, (DH - dh) / 2, DW, dh);
+  } else {
+    ctx.drawImage(img, (x - w / 2) * SW, 0, w * SW, SH, 0, 0, DW, DH);
+  }
+}
+
+const progressIn = (cut) => clamp((frameAt(src.currentTime) - cut.a) / Math.max(1, cut.b - cut.a - 1), 0, 1);
+function paint() {
+  if (!movie || !cuts.length || src.readyState < 2) return;
+  const cut = cuts[now], p = progressIn(cut);
+  const c = wide.getContext("2d"), w = widthOf(cut) * wide.width, x = centerOf(cut, p) * wide.width - w / 2;
+  c.drawImage(src, 0, 0, wide.width, wide.height);
+  c.fillStyle = "rgba(0,0,0,.58)";
+  c.fillRect(0, 0, x, wide.height);
+  c.fillRect(x + w, 0, wide.width, wide.height);
+  c.strokeStyle = "#fff"; c.lineWidth = 4;
+  c.strokeRect(x + 2, 2, w - 4, wide.height - 4);
+  const t = tall.getContext("2d");
+  t.imageSmoothingQuality = "high";
+  drawTall(t, src, cut, p);
+  $("seek").value = src.currentTime / movie.duration;
+  $("clock").textContent = `${sec(src.currentTime)} / ${sec(movie.duration)}`;
+}
+function follow() {
+  if (src.seeking) return;
+  const i = frameAt(src.currentTime);
+  if (solo) {
+    if (i < cuts[now].a || i >= cuts[now].b) goto(cuts[now].a); else paint();
+    return;
+  }
+  let k = cuts.findIndex((c) => i >= c.a && i < c.b);
+  if (k < 0) k = cuts.length - 1;
+  // 再生中は、使わないカットを飛ばす
+  if (!src.paused && !cuts[k].use) {
+    const n = cuts.findIndex((c, j) => j > k && c.use);
+    if (n < 0) stop(); else { src.currentTime = timeAt(cuts[n].a) + 0.001; return; }
+  }
+  if (k !== now) { now = k; end = 0; controls(); }
+  paint();
+}
+function tick() { cancelAnimationFrame(raf); if (!src.paused) { follow(); raf = requestAnimationFrame(tick); } }
+src.addEventListener("play", () => { labels(); tick(); });
+src.addEventListener("pause", labels);
+src.addEventListener("ended", () => { if (solo) playCut(); }); // 最後のカットもくり返す
+src.addEventListener("seeked", follow);
+src.addEventListener("loadeddata", paint);
+
+const goto = (i) => { src.currentTime = Math.min(timeAt(i) + 0.4 / movie.fps, movie.duration - 0.01); };
+// e を渡すと枠の「はじめ(0)・おわり(1)」、渡さなければカットの真ん中を出す
+function select(k, e) {
+  stop(); now = k; end = e || 0;
+  goto(e === undefined ? (cuts[k].a + cuts[k].b) >> 1 : e ? cuts[k].b - 1 : cuts[k].a);
+  controls(); paint();
+}
+
+// ---- 操作 ----
+function controls() {
+  const cut = cuts[now];
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === cut.view));
+  $("posRow").hidden = $("panRow").hidden = widthOf(cut) >= 1;
+  $("track").setAttribute("aria-pressed", !!cut.path);
+  $("still").setAttribute("aria-pressed", !cut.pan && !cut.path);
+  $("pan").setAttribute("aria-pressed", cut.pan);
+  $("ends").hidden = !cut.pan;
+  document.querySelectorAll("[data-end]").forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.end) === end));
+  const half = widthOf(cut) / 2;
+  $("pos").min = half; $("pos").max = 1 - half;
+  $("pos").value = cut.path ? centerOf(cut, progressIn(cut)) : cut.pan && end ? cut.x1 : cut.x0;
+  $("join").disabled = $("prev").disabled = now === 0;
+  $("next").disabled = now === cuts.length - 1;
+  $("nowName").textContent = `カット ${now + 1} / ${cuts.length}（${lengthOf(cut).toFixed(1)}秒）`;
+  $("wideNote").hidden = !(cut.wide && cut.view === "fill");
+  [...$("strip").children].forEach((el, k) => { el.dataset.now = k === now; });
+}
+function drawThumb(k) {
+  const el = $("strip").children[k], cut = cuts[k];
+  if (!el) return;
+  const mid = (cut.a + cut.b) / 2;
+  const t = info.thumbs.reduce((a, b) => (Math.abs(b.i - mid) < Math.abs(a.i - mid) ? b : a));
+  const c = el.querySelector("canvas").getContext("2d");
+  const save = movie;
+  movie = { ...movie, width: t.img.width, height: t.img.height }; // 小さい画像の大きさで描く
+  drawTall(c, t.img, cut, 0.5);
+  movie = save;
+}
+function list() {
+  $("strip").replaceChildren(...cuts.map((cut, k) => {
+    const el = document.createElement("div");
+    el.className = "cut"; el.dataset.use = cut.use;
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", `カット${k + 1}を選ぶ`);
+    const cv = document.createElement("canvas"); cv.width = 180; cv.height = 320;
+    const s = document.createElement("span"); s.textContent = `${k + 1}　${lengthOf(cut).toFixed(1)}秒`;
+    b.append(cv, s);
+    if (cut.wide && cut.view === "fill") { const f = document.createElement("span"); f.className = "flag"; f.textContent = "要確認"; b.append(f); }
+    b.onclick = () => select(k);
+    const l = document.createElement("label"), box = document.createElement("input");
+    box.type = "checkbox"; box.checked = cut.use;
+    box.onchange = () => { cut.use = box.checked; el.dataset.use = cut.use; total(); };
+    l.append(box, "使う");
+    el.append(b, l);
+    return el;
+  }));
+  cuts.forEach((_, k) => drawThumb(k));
+  total(); controls();
+}
+function total() {
+  const used = cuts.filter((c) => c.use), t = used.reduce((s, c) => s + lengthOf(c), 0);
+  $("total").textContent = `使うカット ${used.length} / ${cuts.length}　合計 ${t.toFixed(1)}秒`;
+  $("export").disabled = busy || !used.length;
+  const notes = [];
+  if (t > 180) notes.push("YouTubeショートに出せるのは3分までです。");
+  if (used.length < cuts.length) notes.push("カットを抜くと、そのカットの音も抜けます。BGM入りの動画は曲が飛んで聞こえることがあります。");
+  $("lengthNote").textContent = notes.join(" ");
+  $("lengthNote").hidden = !notes.length;
+}
+let edit = null; // 長いカットの手直し中に、直す前の道すじを覚えておく
+function setX(x) {
+  const cut = cuts[now], half = widthOf(cut) / 2;
+  x = clamp(x, half, 1 - half);
+  if (cut.path) { // 短いカットは、追う動きはそのままに道すじ全体を横へずらす
+    const last = cut.b - cut.a - 1, f = progressIn(cut) * last, s = movie.fps;
+    if (last < 4 * s) {
+      const d = x - centerOf(cut, progressIn(cut));
+      cut.path = cut.path.map(([q, v]) => [q, clamp(v + d, half, 1 - half)]);
+    } else { // 長いカットは、今見ている場面の前後だけを直す
+      if (edit?.cut !== cut || edit.f !== f) edit = { cut, f, base: cut.path };
+      const was = (q) => centerOf({ ...cut, path: edit.base }, q / last);
+      const from = f - 1.3 * s, to = f + 1.3 * s;
+      cut.path = [
+        ...(from > 0 ? [...edit.base.filter(([q]) => q < from), [from, was(from)], [f - 0.5 * s, x]] : [[0, x]]),
+        ...(to < last ? [[f + 0.5 * s, x], [to, was(to)], ...edit.base.filter(([q]) => q > to)] : [[last, x]]),
+      ];
+    }
+  } else if (!cut.pan) cut.x0 = cut.x1 = x; else if (end) cut.x1 = x; else cut.x0 = x;
+  $("pos").value = x;
+  paint(); drawThumb(now);
+}
+let grab = null;
+wide.addEventListener("pointerdown", (e) => {
+  const cut = cuts[now];
+  if (widthOf(cut) >= 1) return;
+  if (!solo || cut.pan || cut.path) stop(); // 固定の枠は、くり返し再生したまま動かせる
+  if (cut.pan) goto(end ? cut.b - 1 : cut.a);
+  grab = { x: e.clientX, from: cut.path ? centerOf(cut, progressIn(cut)) : cut.pan && end ? cut.x1 : cut.x0 };
+  grab.from = clamp(grab.from, widthOf(cut) / 2, 1 - widthOf(cut) / 2);
+  wide.setPointerCapture(e.pointerId);
+});
+wide.addEventListener("pointermove", (e) => { if (grab) setX(grab.from + (e.clientX - grab.x) / wide.clientWidth); });
+["pointerup", "pointercancel"].forEach((t) => wide.addEventListener(t, () => { grab = null; }));
+$("pos").oninput = () => { const c = cuts[now]; if (!solo || c.pan || c.path) stop(); if (c.pan) goto(end ? c.b - 1 : c.a); setX(Number($("pos").value)); };
+// 再生中に前後へ送ったら、送った先のカットを続けて再生する
+const step = (d) => { const on = solo; select(now + d); if (on) playCut(); const el = $("strip").children[now]; $("strip").scrollLeft = el.offsetLeft - $("strip").offsetLeft - ($("strip").clientWidth - el.clientWidth) / 2; };
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("solo").onclick = () => { if (solo && !src.paused) stop(); else playCut(); };
+$("play").onclick = () => { if (src.paused || solo) { solo = false; labels(); if (src.ended || src.currentTime > movie.duration - 0.1) src.currentTime = 0; src.play(); } else stop(); };
+$("seek").oninput = () => { stop(); src.currentTime = $("seek").value * movie.duration; };
+document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => { const c = cuts[now]; c.view = b.dataset.view; if (c.path) track(c); list(); paint(); }; });
+// 主役を追う道すじを作り直す(見せ方で枠の幅が変わるため)
+function track(c) {
+  c.path = makePath(c.a, c.b, info.columns, movie, widthOf(c)).keys;
+  c.pan = false; end = 0; edit = null;
+}
+$("track").onclick = () => { track(cuts[now]); list(); paint(); };
+$("still").onclick = () => { const c = cuts[now]; c.x0 = centerOf(c, progressIn(c)); c.pan = false; c.path = null; end = 0; c.x1 = c.x0; list(); paint(); };
+$("pan").onclick = () => { const c = cuts[now]; if (c.path) { c.x0 = centerOf(c, 0); c.x1 = centerOf(c, 1); } c.path = null; c.pan = true; select(now, 0); drawThumb(now); };
+document.querySelectorAll("[data-end]").forEach((b) => { b.onclick = () => select(now, Number(b.dataset.end)); });
+const remake = (a, b) => makeCut(a, b, info.columns, info.motion, movie);
+$("split").onclick = () => {
+  stop();
+  const cut = cuts[now], i = frameAt(src.currentTime);
+  if (i - cut.a < 3 || cut.b - i < 3) return;
+  cuts.splice(now, 1, { ...remake(cut.a, i), use: cut.use }, { ...remake(i, cut.b), use: cut.use });
+  now++; list(); paint();
+};
+$("join").onclick = () => {
+  if (!now) return;
+  const p = cuts[now - 1], c = cuts[now];
+  const one = { ...p, b: c.b, pan: false, x1: p.x0 };
+  if (one.path) track(one);
+  cuts.splice(now - 1, 2, one);
+  now--; end = 0; list(); paint();
+};
+$("auto").onclick = () => { const c = cuts[now]; cuts[now] = { ...remake(c.a, c.b), use: c.use }; end = 0; list(); paint(); };
+$("length").onchange = () => { pickCuts(cuts, movie, Number($("length").value)); list(); };
+
+// ---- 読み込みと書き出し ----
+function say(text, v) {
+  $("busy").hidden = text === null;
+  if (text !== null) $("busyText").textContent = text;
+  if (v === undefined) $("bar").removeAttribute("value"); else $("bar").value = v;
+}
+function fail(e) { console.error(e); say(null); $("error").hidden = false; $("error").textContent = e?.message || String(e); }
+
+async function open(f) {
+  if (!f || busy) return;
+  busy = true; file = f; stop();
+  $("error").hidden = $("result").hidden = $("work").hidden = $("howto").hidden = true;
+  try {
+    if (!window.VideoDecoder || !window.VideoEncoder) throw new Error("このブラウザでは動きません。パソコンのChromeかEdgeで開いてください。");
+    movie = null; cuts = [];
+    info?.thumbs.forEach((t) => t.img.close());
+    const m = await openMovie(f, (t) => say(t));
+    let doing = "カットの変わり目と、見せたいところを探しています…";
+    const r = await analyze(m, (v) => say(doing, v), (t) => { doing = t; });
+    $("aiNote").hidden = !r.columns.failed;
+    movie = m; info = r; cuts = r.cuts; now = 0; end = 0;
+    if (srcUrl) URL.revokeObjectURL(srcUrl);
+    src.src = srcUrl = URL.createObjectURL(f);
+    wide.width = 960; wide.height = Math.round(960 * m.height / m.width);
+    $("dropTitle").textContent = f.name;
+    $("drop").classList.add("compact");
+    $("length").value = "0";
+    $("sizeNote").textContent = `1080×1920・${Math.round(m.fps * 100) / 100}fpsのmp4になります`;
+    $("work").hidden = false;
+    busy = false; list(); say(null);
+    src.addEventListener("loadeddata", () => select(0), { once: true });
+  } catch (e) { fail(e); } finally { busy = false; $("file").value = ""; }
+}
+$("file").onchange = () => open($("file").files[0]);
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); open(e.dataTransfer.files[0]); });
+// 枠の外に落としたとき、ブラウザが動画を開いて作業が消えるのを防ぐ
+["dragover", "drop"].forEach((t) => window.addEventListener(t, (e) => e.preventDefault()));
+
+$("export").onclick = async () => {
+  if (busy) return;
+  busy = true; stop(); total();
+  $("error").hidden = $("result").hidden = true;
+  $("work").inert = true;
+  try {
+    const used = cuts.filter((c) => c.use).map((c) => ({ ...c }));
+    const blob = await exportMovie(movie, file, used, OUT, drawTall,
+      (v) => say(v < 1 ? "縦動画を作っています…" : "音をつけて仕上げています…", v < 1 ? v : undefined));
+    if (outUrl) URL.revokeObjectURL(outUrl);
+    outUrl = URL.createObjectURL(blob);
+    $("outVideo").src = $("save").href = outUrl;
+    $("save").download = file.name.replace(/\.[^.]+$/, "") + "_縦.mp4";
+    $("outInfo").textContent = `1080×1920・${used.reduce((s, c) => s + lengthOf(c), 0).toFixed(1)}秒・${(blob.size / 1048576).toFixed(1)}MB`;
+    say(null);
+    $("result").hidden = false;
+    $("result").scrollIntoView({ block: "start" });
+  } catch (e) { fail(e); } finally { busy = false; $("work").inert = false; total(); }
+};
+window.addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
+</script>
+</body>
+</html>
