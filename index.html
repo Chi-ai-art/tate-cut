@@ -47,6 +47,10 @@
   .one { margin-bottom: 16px; }
   .one strong { min-width: 10em; text-align: center; }
   .editor canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+  /* 箱の形が機種の都合で変わっても、中の画はつぶさない */
+  canvas, video { object-fit: contain; }
+  #tall { aspect-ratio: 9 / 16; }
+  .cut canvas { aspect-ratio: 9 / 16; }
   #wide { cursor: ew-resize; touch-action: pan-y; }
   .cap { color: var(--sub); font-size: .85rem; margin: 0 0 6px; }
   .tools { display: grid; gap: 12px; margin-top: 14px; }
@@ -208,6 +212,7 @@
       <li>枠の位置は、AIで見つけた顔・人・動物・人形と、絵の細かさ・色・動きから決めています。主役を外すこともあるので、書き出す前に仕上がりを見てください。</li>
       <li>自分で作った動画など、使う権利のある動画に使ってください。</li>
       <li>動画処理: <a href="https://ffmpegwasm.netlify.app/" target="_blank" rel="noopener">ffmpeg.wasm</a> / 主役さがし: <a href="https://ai.google.dev/edge/mediapipe/solutions/guide" target="_blank" rel="noopener">MediaPipe</a></li>
+      <li>版: 2026-12-23 B</li>
     </ul>
   </footer>
 </main>
