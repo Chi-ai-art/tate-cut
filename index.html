@@ -92,7 +92,7 @@
 <main>
   <h1>たてカット</h1>
   <p class="lead">横長の動画を入れると、主役を自動で追いかけて、縦長のショート動画に切り取ります。無料・登録なし。動画はどこにも送信しません。</p>
-  <div class="card note" id="mobile" hidden><strong>パソコン専用のツールです。</strong>パソコンのChromeかEdgeで開いてください。</div>
+  <div class="card note" id="mobile" hidden><strong>スマホで使うとき:</strong>30秒くらいまでの動画がおすすめです。書き出しが終わるまで、この画面を開いたままにしてください。途中で止まるときは、パソコンのChromeかEdgeで試してください。</div>
 
   <div class="card">
     <label class="drop" id="drop">
@@ -201,18 +201,22 @@
       <div>
         <h2>できました</h2>
         <p id="outInfo"></p>
-        <a class="btn main" id="save">縦動画を保存</a>
+        <div class="row">
+          <button class="main" id="share" hidden>写真アプリに保存・共有</button>
+          <a class="btn main" id="save">縦動画を保存</a>
+        </div>
+        <p class="cap" id="shareNote" hidden>iPhoneは、開いたメニューの「ビデオを保存」を押すと写真アプリに入ります。</p>
       </div>
     </div>
   </div>
 
   <footer>
     <ul>
-      <li>パソコンのChrome・Edgeで使ってください。初回だけ、動画処理とAIの部品(数十MB)を読み込みます。</li>
+      <li>パソコンのChrome・Edgeがおすすめです。スマホでも短い動画なら使えます。初回だけ、動画処理とAIの部品(数十MB)を読み込みます。</li>
       <li>枠の位置は、AIで見つけた顔・人・動物・人形と、絵の細かさ・色・動きから決めています。主役を外すこともあるので、書き出す前に仕上がりを見てください。</li>
       <li>自分で作った動画など、使う権利のある動画に使ってください。</li>
       <li>動画処理: <a href="https://ffmpegwasm.netlify.app/" target="_blank" rel="noopener">ffmpeg.wasm</a> / 主役さがし: <a href="https://ai.google.dev/edge/mediapipe/solutions/guide" target="_blank" rel="noopener">MediaPipe</a></li>
-      <li>版: 2026-12-23 B</li>
+      <li>版: 2026-12-23 C</li>
     </ul>
   </footer>
 </main>
@@ -223,7 +227,8 @@ import { openMovie, exportMovie } from "./media.js?v=2";
 import { analyze, makeCut, makePath, pickCuts, FILL, MID } from "./analyze.js?v=4";
 
 const $ = (id) => document.getElementById(id);
-$("mobile").hidden = !(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const onPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+$("mobile").hidden = !onPhone;
 const OUT = { w: 1080, h: 1920 };
 const src = $("src"), wide = $("wide"), tall = $("tall");
 let file = null, movie = null, info = null, cuts = [], now = 0, end = 0, busy = false, srcUrl = null, outUrl = null;
@@ -479,7 +484,7 @@ async function open(f) {
   busy = true; file = f; stop();
   $("error").hidden = $("result").hidden = $("work").hidden = $("howto").hidden = true;
   try {
-    if (!window.VideoDecoder || !window.VideoEncoder) throw new Error("このブラウザでは動きません。パソコンのChromeかEdgeで開いてください。");
+    if (!window.VideoDecoder || !window.VideoEncoder) throw new Error("このブラウザでは動きません。スマホを最新の状態にするか、パソコンのChromeかEdgeで開いてください。");
     movie = null; cuts = [];
     info?.thumbs.forEach((t) => t.img.close());
     const m = await openMovie(f, (t) => say(t));
@@ -508,6 +513,11 @@ $("drop").addEventListener("drop", (e) => { e.preventDefault(); $("drop").classL
 // 枠の外に落としたとき、ブラウザが動画を開いて作業が消えるのを防ぐ
 ["dragover", "drop"].forEach((t) => window.addEventListener(t, (e) => e.preventDefault()));
 
+let outFile;
+$("share").onclick = async () => {
+  try { await navigator.share({ files: [outFile] }); }
+  catch (e) { if (e.name !== "AbortError") fail(new Error("共有メニューを開けませんでした。「ファイルとして保存」を使ってください。")); }
+};
 $("export").onclick = async () => {
   if (busy) return;
   busy = true; stop(); total();
@@ -521,6 +531,12 @@ $("export").onclick = async () => {
     outUrl = URL.createObjectURL(blob);
     $("outVideo").src = $("save").href = outUrl;
     $("save").download = file.name.replace(/\.[^.]+$/, "") + "_縦.mp4";
+    // スマホでは共有メニューを開けるようにする(写真アプリへ入れるのに必要)
+    outFile = new File([blob], $("save").download, { type: "video/mp4" });
+    const canShare = onPhone && !!navigator.canShare?.({ files: [outFile] });
+    $("share").hidden = $("shareNote").hidden = !canShare;
+    $("save").classList.toggle("main", !canShare);
+    $("save").textContent = canShare ? "ファイルとして保存" : "縦動画を保存";
     $("outInfo").textContent = `1080×1920・${used.reduce((s, c) => s + lengthOf(c), 0).toFixed(1)}秒・${(blob.size / 1048576).toFixed(1)}MB`;
     say(null);
     $("result").hidden = false;
