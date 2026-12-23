@@ -53,6 +53,9 @@ function parseMp4(u8) {
     return hit;
   }, { start: 0, end: u8.length });
 
+  // スマホの動画は、向きを「何度回して見せるか」の情報で持っていることが多い
+  const tkhd = dig("moov", "trak", "tkhd").start, mx = tkhd + (u8[tkhd] === 1 ? 52 : 40);
+  const turn = Math.round(Math.atan2(dv.getInt32(mx + 4), dv.getInt32(mx)) / (Math.PI / 2)) & 3; // 90度の何回分か
   const mdhd = dig("moov", "trak", "mdia", "mdhd").start;
   const timescale = dv.getUint32(mdhd + (u8[mdhd] === 1 ? 20 : 12));
   const stblBox = dig("moov", "trak", "mdia", "minf", "stbl");
@@ -61,7 +64,8 @@ function parseMp4(u8) {
   // コーデックの情報
   const entry = stbl.stsd.start + 8;
   const fourcc = type(entry + 4);
-  const width = dv.getUint16(entry + 32), height = dv.getUint16(entry + 34);
+  const codedWidth = dv.getUint16(entry + 32), codedHeight = dv.getUint16(entry + 34);
+  const [width, height] = turn & 1 ? [codedHeight, codedWidth] : [codedWidth, codedHeight]; // 見た目の縦横
   const conf = boxes(entry + 86, entry + dv.getUint32(entry));
   let codec = null, description = null;
   const hex = (n) => n.toString(16).padStart(2, "0");
@@ -118,7 +122,7 @@ function parseMp4(u8) {
   let rate = [timescale, delta];
   if (rate[0] / rate[1] > 60) rate = [60, 1];
   return {
-    data: u8, samples, fourcc, codec, description, width, height,
+    data: u8, samples, fourcc, codec, description, codedWidth, codedHeight, turn, width, height,
     times: pts.map((p) => (p - first) / timescale),
     duration: (pts[pts.length - 1] - first + delta) / timescale,
     rate, fps: rate[0] / rate[1],
@@ -153,10 +157,18 @@ export async function openMovie(file, onStatus) {
   }
 }
 
-const decoderConfig = (m) => ({ codec: m.codec, description: m.description, codedWidth: m.width, codedHeight: m.height });
+const decoderConfig = (m) => ({ codec: m.codec, description: m.description, codedWidth: m.codedWidth, codedHeight: m.codedHeight });
 
-// 全部のコマを順番に取り出して onFrame に渡す
+// 全部のコマを順番に取り出し、正しい向き・見た目の縦横に描いた画(canvas)を onFrame に渡す。
+// コマを直接切り取ると、機種によって縦横の数え方が違いつぶれることがあるため、いったん全体を描く
 export async function eachFrame(movie, onFrame) {
+  const page = new OffscreenCanvas(movie.width, movie.height), pen = page.getContext("2d", { alpha: false });
+  const upright = (f) => {
+    pen.setTransform(1, 0, 0, 1, movie.width / 2, movie.height / 2);
+    pen.rotate(movie.turn * Math.PI / 2);
+    pen.drawImage(f, -movie.codedWidth / 2, -movie.codedHeight / 2, movie.codedWidth, movie.codedHeight);
+    return page;
+  };
   const ready = [];
   let wake = null, failed = null, next = 0, flushing = false, done = false, index = 0;
   const poke = () => { const w = wake; wake = null; w?.(); };
@@ -179,7 +191,7 @@ export async function eachFrame(movie, onFrame) {
       }
       if (ready.length) {
         const f = ready.shift();
-        try { await onFrame(f, index++); } finally { f.close(); }
+        try { await onFrame(upright(f), index++); } finally { f.close(); }
         continue;
       }
       if (next >= movie.samples.length) {

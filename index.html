@@ -46,7 +46,7 @@
   .editor { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
   .one { margin-bottom: 16px; }
   .one strong { min-width: 10em; text-align: center; }
-  .editor canvas { display: block; width: 100%; border-radius: 8px; background: #000; }
+  .editor canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
   #wide { cursor: ew-resize; touch-action: pan-y; }
   .cap { color: var(--sub); font-size: .85rem; margin: 0 0 6px; }
   .tools { display: grid; gap: 12px; margin-top: 14px; }
@@ -56,7 +56,7 @@
   .strip { display: flex; gap: 10px; overflow-x: auto; padding: 6px 4px 10px; margin-top: 10px; }
   .cut { flex: none; width: 104px; }
   .cut > button { display: block; width: 100%; padding: 4px; }
-  .cut canvas { display: block; width: 100%; border-radius: 6px; background: #000; }
+  .cut canvas { display: block; width: 100%; height: auto; border-radius: 6px; background: #000; }
   .cut[data-now="true"] > button { border: 3px solid var(--accent); padding: 2px; }
   .cut[data-use="false"] canvas { opacity: .25; }
   .cut label { display: flex; gap: 6px; align-items: center; justify-content: center; font-size: .85rem; padding: 6px 0; cursor: pointer; }
@@ -74,7 +74,13 @@
   footer a { color: inherit; }
   @media (max-width: 760px) {
     .editor, .out { grid-template-columns: 1fr; }
-    #tall, .out video { max-width: 240px; margin: 0 auto; }
+    #tall, .out video { max-width: 280px; margin: 0 auto; }
+    .card { padding: 14px; }
+    .tools .name { width: 100%; }
+    .tools > div > button, #ends button { flex: 1 1 auto; padding: 8px 10px; }
+    #ends { width: 100%; }
+    .one strong { order: -1; width: 100%; }
+    .one button { flex: 1 1 40%; }
   }
 </style>
 </head>
@@ -208,8 +214,8 @@
 <video id="src" muted playsinline preload="auto" hidden></video>
 
 <script type="module">
-import { openMovie, exportMovie } from "./media.js";
-import { analyze, makeCut, makePath, pickCuts, FILL, MID } from "./analyze.js?v=3";
+import { openMovie, exportMovie } from "./media.js?v=2";
+import { analyze, makeCut, makePath, pickCuts, FILL, MID } from "./analyze.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 $("mobile").hidden = !(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -253,8 +259,9 @@ function centerOf(cut, p) {
   } else if (cut.pan) x = cut.x0 + (cut.x1 - cut.x0) * ease(p);
   return clamp(x, half, 1 - half);
 }
+// img は、正しい向きと縦横比で描いた canvas か画像
 function drawTall(ctx, img, cut, p) {
-  const { width: SW, height: SH } = movie, { width: DW, height: DH } = ctx.canvas;
+  const { width: SW, height: SH } = img, { width: DW, height: DH } = ctx.canvas;
   const w = widthOf(cut), x = centerOf(cut, p);
   const dh = SH * DW / (w * SW);
   if (dh < DH - 2) {
@@ -268,16 +275,20 @@ function drawTall(ctx, img, cut, p) {
     ctx.fillRect(0, 0, DW, DH);
     ctx.drawImage(img, (x - w / 2) * SW, 0, w * SW, SH, 0, (DH - dh) / 2, DW, dh);
   } else {
-    ctx.drawImage(img, (x - w / 2) * SW, 0, w * SW, SH, 0, 0, DW, DH);
+    // 9:16より細長い動画は、つぶさずに上下を切る
+    const sh = SH * Math.min(1, DH / dh);
+    ctx.drawImage(img, (x - w / 2) * SW, (SH - sh) / 2, w * SW, sh, 0, 0, DW, DH);
   }
 }
 
 const progressIn = (cut) => clamp((frameAt(src.currentTime) - cut.a) / Math.max(1, cut.b - cut.a - 1), 0, 1);
+const stage = document.createElement("canvas"); // 再生中の1コマ全体
 function paint() {
   if (!movie || !cuts.length || src.readyState < 2) return;
   const cut = cuts[now], p = progressIn(cut);
   const c = wide.getContext("2d"), w = widthOf(cut) * wide.width, x = centerOf(cut, p) * wide.width - w / 2;
-  c.drawImage(src, 0, 0, wide.width, wide.height);
+  stage.getContext("2d").drawImage(src, 0, 0, stage.width, stage.height);
+  c.drawImage(stage, 0, 0, wide.width, wide.height);
   c.fillStyle = "rgba(0,0,0,.58)";
   c.fillRect(0, 0, x, wide.height);
   c.fillRect(x + w, 0, wide.width, wide.height);
@@ -285,7 +296,7 @@ function paint() {
   c.strokeRect(x + 2, 2, w - 4, wide.height - 4);
   const t = tall.getContext("2d");
   t.imageSmoothingQuality = "high";
-  drawTall(t, src, cut, p);
+  drawTall(t, stage, cut, p);
   $("seek").value = src.currentTime / movie.duration;
   $("clock").textContent = `${sec(src.currentTime)} / ${sec(movie.duration)}`;
 }
@@ -346,10 +357,7 @@ function drawThumb(k) {
   const mid = (cut.a + cut.b) / 2;
   const t = info.thumbs.reduce((a, b) => (Math.abs(b.i - mid) < Math.abs(a.i - mid) ? b : a));
   const c = el.querySelector("canvas").getContext("2d");
-  const save = movie;
-  movie = { ...movie, width: t.img.width, height: t.img.height }; // 小さい画像の大きさで描く
   drawTall(c, t.img, cut, 0.5);
-  movie = save;
 }
 function list() {
   $("strip").replaceChildren(...cuts.map((cut, k) => {
@@ -476,6 +484,8 @@ async function open(f) {
     movie = m; info = r; cuts = r.cuts; now = 0; end = 0;
     if (srcUrl) URL.revokeObjectURL(srcUrl);
     src.src = srcUrl = URL.createObjectURL(f);
+    const fit = Math.min(1, 1280 / Math.max(m.width, m.height));
+    stage.width = Math.round(m.width * fit); stage.height = Math.round(m.height * fit);
     wide.width = 960; wide.height = Math.round(960 * m.height / m.width);
     $("dropTitle").textContent = f.name;
     $("drop").classList.add("compact");

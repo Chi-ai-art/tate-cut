@@ -1,5 +1,5 @@
 // カットの変わり目と、画面のどこを見せるとよいかを、絵の情報だけで決める
-import { eachFrame } from "./media.js";
+import { eachFrame } from "./media.js?v=2";
 import { findSubjects } from "./detect.js?v=2";
 
 const W = 96, H = 54;
